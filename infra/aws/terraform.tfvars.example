@@ -1,0 +1,4 @@
+# Copier ce fichier en terraform.tfvars (ignoré par Git) puis l'adapter.
+backup_bucket  = "phoenix-dr-sauvegardes-a-completer"
+sandbox_bucket = "phoenix-dr-essais-a-completer"
+budget_email   = "a-completer@example.org"
