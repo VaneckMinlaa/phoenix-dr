@@ -1,0 +1,22 @@
+---
+- name: Donner à Velero le compte d'écriture
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - --namespace=velero
+      - patch
+      - backupstoragelocation
+      - default
+      - --type=merge
+      - '--patch={"spec":{"accessMode":"ReadWrite","credential":{"name":"s3-writer","key":"cloud"}}}'
+  register: backups_location
+  changed_when: "'no change' not in backups_location.stdout"
+
+- name: Planifier les sauvegardes
+  ansible.builtin.include_tasks: "{{ roles_dir }}/platform/tasks/apply.yml"
+  vars:
+    manifest: backups/templates/schedules.yml.j2
+
+- name: Prendre une première sauvegarde complète et l'attendre
+  ansible.builtin.command: python -m phoenix_dr backup --cluster {{ cluster_name }}
+  changed_when: true

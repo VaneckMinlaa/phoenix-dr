@@ -1,0 +1,7 @@
+{% for name in [app_namespace, db_namespace, 'cert-manager', 'cnpg-system', 'velero'] %}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ name }}
+{% endfor %}

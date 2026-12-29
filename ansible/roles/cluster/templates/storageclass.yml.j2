@@ -1,0 +1,11 @@
+# Par défaut, k3d crée des volumes hostPath, que Velero ne sauvegarde pas.
+# Cette classe crée des volumes de type « local », qu'il sait copier.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: phoenix-local
+  annotations:
+    defaultVolumeType: local
+provisioner: rancher.io/local-path
+volumeBindingMode: WaitForFirstConsumer
+reclaimPolicy: Delete

@@ -1,0 +1,19 @@
+---
+- name: Déployer Forgejo et son témoin
+  ansible.builtin.include_tasks: "{{ roles_dir }}/platform/tasks/apply.yml"
+  vars:
+    manifest: application/templates/forgejo.yml.j2
+
+- name: Attendre Forgejo
+  ansible.builtin.command: kubectl -n {{ app_namespace }} rollout status deployment/forgejo --timeout=300s
+  changed_when: false
+
+- name: Créer le compte administrateur
+  ansible.builtin.command: >-
+    kubectl -n {{ app_namespace }} exec deployment/forgejo -c forgejo --
+    forgejo admin user create --admin --username {{ forgejo_admin_user }} --password {{ forgejo_admin_password }}
+    --email admin@phoenix.test --must-change-password=false
+  register: application_admin
+  changed_when: application_admin.rc == 0
+  failed_when: application_admin.rc != 0 and 'already exists' not in (application_admin.stdout + application_admin.stderr)
+  no_log: true

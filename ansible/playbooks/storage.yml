@@ -1,0 +1,11 @@
+---
+# Stockage local hors des clusters. Pour AWS, voir docs/exploitation.md.
+- name: Créer le stockage des sauvegardes
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - "{{ secrets_dir }}/recovery.yml"
+    - "{{ secrets_dir }}/storage-admin.yml"
+  roles:
+    - storage

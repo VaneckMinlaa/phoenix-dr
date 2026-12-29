@@ -1,0 +1,54 @@
+---
+- name: Créer les espaces de noms
+  ansible.builtin.include_tasks: apply.yml
+  vars:
+    manifest: platform/templates/namespaces.yml.j2
+
+- name: Créer les secrets depuis le coffre
+  ansible.builtin.include_tasks: apply.yml
+  vars:
+    manifest: platform/templates/secrets.yml.j2
+    apply_secret: true
+
+- name: Écrire les réglages de Velero
+  ansible.builtin.template:
+    src: velero-values.yml.j2
+    dest: /tmp/velero-values.yml
+    mode: "0600"
+
+- name: Installer les opérateurs
+  ansible.builtin.command: >-
+    helm upgrade --install {{ item.name }} /opt/phoenix/charts/{{ item.chart }}.tgz
+    --namespace {{ item.namespace }} {{ item.args }}
+  loop:
+    - name: cert-manager
+      chart: cert-manager
+      namespace: cert-manager
+      args: --set crds.enabled=true --set startupapicheck.enabled=false
+    - name: cnpg
+      chart: cloudnative-pg
+      namespace: cnpg-system
+      args: ""
+    - name: velero
+      chart: velero
+      namespace: velero
+      args: --values /tmp/velero-values.yml
+  loop_control:
+    label: "{{ item.name }}"
+  changed_when: true
+
+- name: Attendre cert-manager, dont dépend le greffon de sauvegarde
+  ansible.builtin.command: kubectl -n cert-manager rollout status deployment --timeout=240s
+  changed_when: false
+
+- name: Installer le greffon Barman Cloud
+  ansible.builtin.command: kubectl apply -f /opt/phoenix/manifests/barman-plugin.yaml
+  register: platform_barman
+  until: platform_barman.rc == 0
+  retries: 20
+  delay: 2
+  changed_when: "'created' in platform_barman.stdout"
+
+- name: Attendre les opérateurs de la base
+  ansible.builtin.command: kubectl -n cnpg-system rollout status deployment --timeout=240s
+  changed_when: false

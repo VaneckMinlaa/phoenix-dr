@@ -1,0 +1,105 @@
+---
+- name: Chercher le stockage existant
+  ansible.builtin.command: docker ps --all --quiet --filter name=^phoenix-s3$
+  register: storage_existing
+  changed_when: false
+
+- name: Démarrer RustFS hors des clusters
+  when: not storage_existing.stdout
+  block:
+    - name: Préparer un dossier temporaire
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: phoenix-tls-
+      register: storage_tls
+
+    - name: Écrire les certificats
+      ansible.builtin.copy:
+        dest: "{{ storage_tls.path }}/{{ item.name }}"
+        content: "{{ item.content }}"
+        mode: "0644" # lus par l'utilisateur du conteneur
+      loop:
+        - { name: rustfs_cert.pem, content: "{{ s3_server_cert }}" }
+        - { name: rustfs_key.pem, content: "{{ s3_server_key }}" }
+      no_log: true
+
+    - name: Écrire l'environnement du serveur
+      ansible.builtin.template:
+        src: rustfs.env.j2
+        dest: "{{ storage_tls.path }}/rustfs.env"
+        mode: "0600"
+      no_log: true
+
+    - name: Créer le conteneur de stockage
+      ansible.builtin.command: >-
+        docker create --name phoenix-s3 --network {{ docker_network }}
+        --network-alias {{ s3_endpoint | urlsplit('hostname') }}
+        --restart unless-stopped --env-file {{ storage_tls.path }}/rustfs.env
+        -v phoenix-s3-data:/data -v phoenix-s3-tls:/tls {{ rustfs_image }}
+      changed_when: true
+
+    - name: Copier les certificats
+      ansible.builtin.command: docker cp {{ storage_tls.path }}/{{ item }} phoenix-s3:/tls/{{ item }}
+      loop: [rustfs_cert.pem, rustfs_key.pem]
+      changed_when: true
+  always:
+    - name: Effacer les fichiers temporaires
+      ansible.builtin.file:
+        path: "{{ storage_tls.path }}"
+        state: absent
+      when: storage_tls.path is defined
+
+- name: Démarrer le stockage
+  ansible.builtin.command: docker start phoenix-s3
+  changed_when: not storage_existing.stdout
+
+- name: Écrire l'autorité du stockage pour Terraform
+  ansible.builtin.copy:
+    dest: /tmp/phoenix-ca.crt
+    content: "{{ s3_ca_cert }}"
+    mode: "0644"
+
+- name: Attendre le stockage
+  ansible.builtin.uri:
+    url: "{{ s3_endpoint }}/health"
+    ca_path: /tmp/phoenix-ca.crt
+  register: storage_health
+  until: storage_health is succeeded
+  retries: 30
+  delay: 1
+
+- name: Appliquer la protection avec Terraform
+  ansible.builtin.command:
+    cmd: "{{ item }}"
+    chdir: "{{ repo_dir }}/infra/local"
+  environment: &storage_admin_env
+    AWS_ACCESS_KEY_ID: "{{ s3_admin_access_key }}"
+    AWS_SECRET_ACCESS_KEY: "{{ s3_admin_secret_key }}"
+    AWS_CA_BUNDLE: /tmp/phoenix-ca.crt
+    TF_IN_AUTOMATION: "1"
+    TF_VAR_endpoint: "{{ s3_endpoint }}"
+    TF_VAR_region: "{{ s3_region }}"
+    TF_VAR_backup_bucket: "{{ backup_bucket }}"
+    TF_VAR_sandbox_bucket: "{{ sandbox_bucket }}"
+    TF_VAR_lock_mode: "{{ lock_mode }}"
+    TF_VAR_lock_days: "{{ lock_days }}"
+    TF_VAR_noncurrent_days: "{{ noncurrent_days }}"
+  loop:
+    - terraform init -input=false -no-color
+    - terraform apply -input=false -no-color -auto-approve
+  register: storage_terraform
+  changed_when: "'Apply complete' in storage_terraform.stdout and '0 added, 0 changed, 0 destroyed' not in storage_terraform.stdout"
+
+- name: Lire les droits définis par Terraform
+  ansible.builtin.command:
+    cmd: terraform output -json policies
+    chdir: "{{ repo_dir }}/infra/local"
+  environment: *storage_admin_env
+  register: storage_policies
+  changed_when: false
+
+- name: Créer les comptes séparés de sauvegarde et de reprise
+  ansible.builtin.command:
+    cmd: python -m phoenix_dr storage-access
+    stdin: "{{ storage_policies.stdout }}"
+  changed_when: true

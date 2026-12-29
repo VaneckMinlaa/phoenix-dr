@@ -1,0 +1,52 @@
+---
+# Reprise complète. Les seules entrées sont le stockage et le coffre de reprise :
+# rien n'est lu dans l'ancien cluster.
+- name: Reprendre l'application sur un cluster neuf
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - "{{ secrets_dir }}/recovery.yml"
+  tasks:
+    - name: Choisir les sauvegardes utilisables
+      ansible.builtin.command: python -m phoenix_dr select --run {{ run_id }}
+      changed_when: true
+
+    - name: Lire la sélection
+      ansible.builtin.set_fact:
+        selection: "{{ lookup('ansible.builtin.file', run_dir + '/selection.json') | from_json }}"
+
+    - name: Créer le cluster de secours
+      ansible.builtin.include_role:
+        name: cluster
+
+    - name: Installer les opérateurs et les secrets
+      ansible.builtin.include_role:
+        name: platform
+
+    - name: Lancer la restauration de la base
+      ansible.builtin.include_role:
+        name: database
+      vars:
+        database_mode: recovery
+        database_wait: false
+
+    - name: Restaurer les fichiers, avec repli sur la sauvegarde précédente
+      ansible.builtin.include_role:
+        name: files_restore
+      loop: "{{ selection.files.candidates }}"
+      loop_control:
+        loop_var: candidate
+        label: "{{ candidate.name }}"
+      when: not (files_restore_done | default(false))
+
+    - name: Exiger une restauration vérifiée
+      ansible.builtin.assert:
+        that: files_restore_done | default(false)
+        fail_msg: Aucune sauvegarde n'a donné une application intègre.
+        success_msg: Application restaurée et vérifiée.
+
+    - name: Rétablir les sauvegardes depuis le nouveau cluster
+      ansible.builtin.include_role:
+        name: backups
+      when: not drill
