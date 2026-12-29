@@ -179,10 +179,9 @@ def corrupt_latest(prefix: str) -> dict:
     objects = storage.list_objects(s3, bucket, prefix)
 
     def damage(key: str) -> None:
-        body = bytearray(s3.get_object(Bucket=bucket, Key=key)["Body"].read())
-        middle = len(body) // 2
-        body[middle : middle + 64] = bytes(value ^ 0xFF for value in body[middle : middle + 64])
-        s3.put_object(Bucket=bucket, Key=key, Body=bytes(body))
+        # Tout le contenu est inversé : abîmer quelques octets peut toucher une zone jamais lue.
+        body = s3.get_object(Bucket=bucket, Key=key)["Body"].read()
+        s3.put_object(Bucket=bucket, Key=key, Body=body.translate(bytes(range(255, -1, -1))))
 
     archives = sorted(item["Key"] for item in objects if item["Key"].endswith("/data.tar.gz"))
     metadata = [item["Key"] for item in objects if item["Key"].endswith("/velero-backup.json")]

@@ -1,5 +1,8 @@
 ---
+# La condition est ici et non sur la boucle : Ansible évalue celle d'une boucle d'inclusion
+# pour tous les tours avant le premier, donc avant de savoir si une restauration a réussi.
 - name: Essayer une sauvegarde des fichiers
+  when: not (files_restore_done | default(false))
   block:
     - name: Repartir d'un espace de noms vide après un échec
       when: files_restore_retry | default(false)

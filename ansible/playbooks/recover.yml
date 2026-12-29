@@ -38,7 +38,6 @@
       loop_control:
         loop_var: candidate
         label: "{{ candidate.name }}"
-      when: not (files_restore_done | default(false))
 
     - name: Exiger une restauration vérifiée
       ansible.builtin.assert:
