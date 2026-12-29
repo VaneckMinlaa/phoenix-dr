@@ -4,7 +4,7 @@ import json
 import random
 import time
 
-from . import kube, report, runs
+from . import forgejo, kube, report, runs
 from .config import OUTAGE_FILE, PhoenixError, iso, settings, utcnow
 
 
@@ -73,6 +73,8 @@ def campaign(count: int, max_wait: int) -> list[dict]:
     for number in range(1, count + 1):
         pause = random.randint(20, max(20, max_wait))  # noqa: S311 : simple moment de panne aléatoire
         print(f"\n=== Perte totale {number} sur {count}, dans {pause} s ===", flush=True)
+        # Un dépôt créé après la dernière sauvegarde des fichiers rend visible l'écart avec la base.
+        forgejo.add_activity(kube.active_cluster())
         time.sleep(pause)
         disaster(None)
         results.append(recover())

@@ -106,17 +106,17 @@ def rewind(args) -> bool:
 
 
 def schedule(args) -> bool:
-    if args.action == "start":
+    if args.verb == "start":
         watch.start_services()
-    elif args.action == "stop":
+    elif args.verb == "stop":
         watch.stop_services()
-    elif args.action == "run":
+    elif args.verb == "run":
         watch.loop(watch.tick, 600)
-    elif args.action == "watch":
+    elif args.verb == "watch":
         watch.loop(watch.check, 86400)
-    elif args.action == "tick":
+    elif args.verb == "tick":
         return watch.tick()
-    elif args.action == "check":
+    elif args.verb == "check":
         return watch.check()
     print(watch.services())
     return True
@@ -200,7 +200,7 @@ def parser() -> argparse.ArgumentParser:
         "schedule",
         schedule,
         "test hebdomadaire et alertes",
-        (["action"], {"choices": actions, "metavar": "start|stop|status"}),
+        (["verb"], {"choices": actions, "metavar": "start|stop|status"}),
     )
     add("destroy", destroy, "supprimer les clusters, en gardant les sauvegardes", cluster, yes)
     add("shell", shell, "ouvrir la boîte à outils", (["command"], {"nargs": argparse.REMAINDER}))

@@ -265,17 +265,15 @@ def alerts() -> bool:
         kube.wait_until("serveur de messagerie d'essai", lambda: notify.mailpit_messages(name) is not None, 30)
         # Un préfixe inexistant prive l'exercice de toute sauvegarde : il doit échouer.
         broken = mail | {"PHOENIX_SET_BACKUP_PREFIX": "inexistant/", "PHOENIX_SET_DRILL_EVERY_DAYS": "0"}
-        run(["python", "-m", "phoenix_dr", "schedule", "tick"], check=False, env=broken)
-        subject = received("échec")
-        evidence.step("E-mail après l'échec d'un test planifié", subject, subject or "rien reçu")
-
-        run(
-            ["python", "-m", "phoenix_dr", "schedule", "check"],
-            check=False,
-            env=mail | {"PHOENIX_SET_DRILL_MAX_AGE_DAYS": "0"},
-        )
-        subject = received("aucun test")
-        evidence.step("E-mail quand la planification est suspendue", subject, subject or "rien reçu")
+        late = mail | {"PHOENIX_SET_DRILL_MAX_AGE_DAYS": "0"}
+        for label, verb, environment, word in (
+            ("E-mail après l'échec d'un test planifié", "tick", broken, "échec"),
+            ("E-mail quand la planification est suspendue", "check", late, "aucun test"),
+        ):
+            result = run(["python", "-m", "phoenix_dr", "schedule", verb], check=False, env=environment)
+            subject = received(word)
+            reason = (result.stderr.strip().splitlines() or ["sans erreur affichée"])[-1]
+            evidence.step(label, subject, subject or f"rien reçu ({reason[:200]})")
     finally:
         run(["docker", "stop", name], check=False)
     return evidence.publish()
