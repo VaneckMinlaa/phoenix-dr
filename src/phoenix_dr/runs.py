@@ -65,6 +65,8 @@ def playbook(name: str, run_id: str, cluster: str, **extra) -> bool:
             command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=environment, cwd=ROOT / "ansible"
         )
         for line in process.stdout:
+            if line.startswith("TASK "):
+                line = f"{utcnow():%H:%M:%S} {line}"  # situe les étapes lentes
             log.write(line)
             print(line, end="")
         return process.wait() == 0
