@@ -1,0 +1,8 @@
+# Versions figées au jalon J1. Celles des outils sont dans tools/Dockerfile.
+k3s_image: rancher/k3s:v1.35.12-k3s1
+postgres_image: ghcr.io/cloudnative-pg/postgresql:18.7-202612280809-standard-trixie@sha256:2c01920338218c98ca3187ab7a7af35e2398dce8cfda934c37defffbb602843c
+forgejo_image: code.forgejo.org/forgejo/forgejo:15.0.15-rootless
+velero_image_tag: v1.18.2
+velero_aws_plugin_image: velero/velero-plugin-for-aws:v1.14.5
+rustfs_image: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
+mailpit_image: axllent/mailpit:v1.35.1

@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Lanceur Linux, macOS et Git Bash : exécute phoenix-dr dans sa boîte à outils.
+set -euo pipefail
+export MSYS_NO_PATHCONV=1
+
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+home_dir="${PHOENIX_HOME:-$HOME/.phoenix-dr}"
+image="phoenix-dr/toolbox:$(cat "$repo/tools/VERSION")"
+mkdir -p "$home_dir"
+
+# Sous Git Bash, Docker attend des chemins de la forme C:/...
+if command -v cygpath >/dev/null 2>&1; then
+  repo="$(cygpath -m "$repo")"
+  home_dir="$(cygpath -m "$home_dir")"
+fi
+
+if [ "${1:-}" = "build" ] || ! docker image inspect "$image" >/dev/null 2>&1; then
+  docker build -t "$image" "$repo/tools"
+  [ "${1:-}" = "build" ] && exit 0
+fi
+docker network inspect phoenix-net >/dev/null 2>&1 || docker network create phoenix-net >/dev/null
+
+tty=()
+if [ -t 0 ] && [ -t 1 ]; then tty=(-it); fi
+
+exec docker run --rm ${tty[@]+"${tty[@]}"} --network phoenix-net \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -v "$repo:/work" -v "$home_dir:/root/.phoenix-dr" \
+  -v phoenix-tf-cache:/var/cache/terraform \
+  -e PHOENIX_HOST_REPO="$repo" -e PHOENIX_HOST_HOME="$home_dir" -e PHOENIX_IMAGE="$image" \
+  -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN \
+  "$image" "$@"
