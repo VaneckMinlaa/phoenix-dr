@@ -9,6 +9,12 @@ variable "buckets" {
 locals {
   buckets = [for name in var.buckets : "arn:aws:s3:::${name}"]
   objects = [for name in var.buckets : "arn:aws:s3:::${name}/*"]
+  restore_logs = flatten([
+    for name in var.buckets : [
+      "arn:aws:s3:::${name}/velero/restores/*",
+      "arn:aws:s3:::${name}/rc04-*/velero/restores/*", # copies d'essai du sinistre 4
+    ]
+  ])
 }
 
 output "policies" {
@@ -49,6 +55,14 @@ output "policies" {
           Effect   = "Allow"
           Action   = ["s3:GetObject", "s3:GetObjectVersion"]
           Resource = local.objects
+        },
+        {
+          # Velero dépose ici le journal de chaque restauration et la déclare en échec
+          # s'il ne le peut pas. Les sauvegardes elles-mêmes restent en lecture seule.
+          Sid      = "DeposerLesJournauxDeRestauration"
+          Effect   = "Allow"
+          Action   = ["s3:PutObject"]
+          Resource = local.restore_logs
         },
       ]
     }

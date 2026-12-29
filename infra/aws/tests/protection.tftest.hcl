@@ -33,11 +33,13 @@ run "droits_du_service_de_sauvegarde" {
     error_message = "Le service de sauvegarde ne doit pas pouvoir lever la protection."
   }
   assert {
-    condition = alltrue([
-      for action in flatten([for s in module.access.policies.reader.Statement : s.Action]) :
-      startswith(action, "s3:Get") || startswith(action, "s3:List")
-    ])
-    error_message = "Le compte de reprise doit être en lecture seule."
+    condition = alltrue(flatten([
+      for s in module.access.policies.reader.Statement : [
+        for action in s.Action : startswith(action, "s3:Get") || startswith(action, "s3:List") ||
+        (action == "s3:PutObject" && alltrue([for r in s.Resource : endswith(r, "velero/restores/*")]))
+      ]
+    ]))
+    error_message = "Le compte de reprise ne doit écrire que les journaux de restauration."
   }
 }
 
