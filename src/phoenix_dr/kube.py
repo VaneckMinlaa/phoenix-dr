@@ -43,6 +43,8 @@ def delete_cluster(cluster: str) -> None:
 
 
 def kubectl(cluster: str, *arguments: str, stdin: str | None = None, check: bool = True):
+    if not kubeconfig(cluster).exists():  # cluster créé depuis un autre dossier de travail
+        write_kubeconfig(cluster)
     return run(["kubectl", "--kubeconfig", str(kubeconfig(cluster)), *arguments], stdin=stdin, check=check)
 
 
