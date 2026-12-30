@@ -64,6 +64,18 @@ def check_archive(body) -> list[str]:
     return names
 
 
+def volume_source(item: dict) -> dict:
+    """Relie un volume à l'instantané Kopia qui contient ses fichiers."""
+    try:
+        return {
+            "namespace": item["spec"]["pod"]["namespace"],
+            "claim": item["metadata"]["annotations"]["velero.io/pvc-name"],
+            "snapshot": item["status"]["snapshotID"],
+        }
+    except KeyError as missing:
+        raise Unusable(f"description d'un volume incomplète ({missing})") from missing
+
+
 class Selector:
     def __init__(self, s3, bucket: str, prefix: str, limit: dt.datetime):
         self.s3, self.bucket, self.prefix, self.limit = s3, bucket, prefix, limit
@@ -133,7 +145,11 @@ class Selector:
         volumes = self._json(f"{base}{name}-podvolumebackups.json.gz") or []
         if not volumes or any(item.get("status", {}).get("phase") != "Completed" for item in volumes):
             raise Unusable("copie des fichiers incomplète")
-        return {"name": name, "start_time": iso(parse_time(status["startTimestamp"]))}
+        return {
+            "name": name,
+            "start_time": iso(parse_time(status["startTimestamp"])),
+            "volumes": [volume_source(item) for item in volumes],
+        }
 
     def files(self) -> dict:
         pattern = re.compile(re.escape(self.prefix) + r"velero/backups/([^/]+)/")

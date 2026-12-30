@@ -5,7 +5,6 @@ import pathlib
 import re
 import time
 
-from . import runs
 from .config import STATE, FatalError, PhoenixError, iso, run, settings, utcnow
 
 
@@ -120,50 +119,6 @@ def back_up_now(cluster: str) -> dict:
         "backups.postgresql.cnpg.io", manifest["metadata"]["name"], namespace, "completed",
         {"", "pending", "started", "running", "finalizing", "walarchivingfailing"}), 900)  # fmt: skip
     return {"files": files, "database": manifest["metadata"]["name"]}
-
-
-def velero_errors(cluster: str, run_id: str, restore: str) -> str:
-    """Garde le journal de Velero avec l'exécution et en extrait les erreurs de cette restauration."""
-    log = kubectl(cluster, "logs", "deployment/velero", "-n", "velero", "--tail=-1", check=False).stdout
-    (runs.folder(run_id) / f"velero-{restore}.log").write_text(log, encoding="utf-8")
-    lines = [line for line in log.splitlines() if "level=error" in line and restore in line]
-    found = [re.search(r'(?:error|msg)="((?:[^"\\]|\\.)*)"', line) for line in lines]
-    return " | ".join(dict.fromkeys(match.group(1) for match in found if match))[:400]
-
-
-def restore_files(run_id: str, cluster: str, backup: str) -> None:
-    """Restaure les objets et les fichiers d'une sauvegarde Velero ; échoue dès la première erreur."""
-    runs.mark(run_id, f"restauration des fichiers ({backup})")
-    for kind in ("deployment/velero", "daemonset/node-agent"):
-        kubectl(cluster, "rollout", "status", kind, "-n", "velero", "--timeout=240s")
-    wait_until(
-        f"sauvegarde {backup} visible par Velero",
-        lambda: get(cluster, f"backups.velero.io/{backup}", "-n", "velero"),
-        120,
-    )
-    name = f"{backup}-{run_id}"
-    velero = ["velero", "--kubeconfig", str(kubeconfig(cluster))]
-    run([*velero, "restore", "create", name, "--from-backup", backup, "--preserve-nodeports"])
-
-    def finished():
-        volumes = get(cluster, "podvolumerestores.velero.io", "-n", "velero", "-l", f"velero.io/restore-name={name}")
-        for item in volumes["items"]:
-            if item.get("status", {}).get("phase") in ("Failed", "Canceled"):
-                raise FatalError(
-                    f"copie des fichiers impossible : {item['status'].get('message', 'sans détail')[:300]}"
-                )
-        status = get(cluster, f"restores.velero.io/{name}", "-n", "velero").get("status", {})
-        if status.get("phase") in ("Failed", "PartiallyFailed", "FailedValidation"):
-            detail = (
-                velero_errors(cluster, run_id, name)
-                or status.get("failureReason")
-                or status.get("validationErrors")
-                or f"{status.get('errors')} erreur(s)"
-            )
-            raise FatalError(f"restauration {status['phase']} : {detail}")
-        return status.get("phase") == "Completed"
-
-    wait_until("restauration des fichiers", finished, 900)
 
 
 def simulate_outage(cluster: str) -> dict:

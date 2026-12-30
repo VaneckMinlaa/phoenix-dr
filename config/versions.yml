@@ -4,5 +4,6 @@ postgres_image: ghcr.io/cloudnative-pg/postgresql:18.7-202612280809-standard-tri
 forgejo_image: code.forgejo.org/forgejo/forgejo:15.0.15-rootless
 velero_image_tag: v1.18.2
 velero_aws_plugin_image: velero/velero-plugin-for-aws:v1.14.5
+kopia_image: kopia/kopia:0.23.1@sha256:89fd95ee2942880ca00eae964266958a394421ddbdf69bca62e38afc55f5900e
 rustfs_image: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
 mailpit_image: axllent/mailpit:v1.35.1

@@ -56,7 +56,14 @@ def files_backup(name, *, phase="Completed", volumes=("Completed",), tar=None):
         "completionTimestamp": f"2026-12-29T{name[-6:-4]}:01:00Z",
         "expiration": "2999-01-01T00:00:00Z",
     }
-    items = [{"status": {"phase": item}} for item in volumes]
+    items = [
+        {
+            "metadata": {"annotations": {"velero.io/pvc-name": "forgejo-files"}},
+            "spec": {"pod": {"namespace": "forgejo"}},
+            "status": {"phase": item, "snapshotID": f"instantané-{name}"},
+        }
+        for item in volumes
+    ]
     return {
         f"{folder}/velero-backup.json": json.dumps({"status": status}).encode(),
         f"{folder}/{name}.tar.gz": archive() if tar is None else tar,
@@ -142,3 +149,10 @@ def test_files_candidates_are_sorted_and_recent_rejections_reported():
 def test_files_backup_without_volume_copy_is_rejected():
     with pytest.raises(PhoenixError, match="copie des fichiers incomplète"):
         selector(files_backup("fichiers-20261229190000", volumes=())).files()
+
+
+def test_files_candidate_names_the_snapshot_of_each_volume():
+    chosen = selector(files_backup("fichiers-20261229190000")).files()["candidates"][0]
+    assert chosen["volumes"] == [
+        {"namespace": "forgejo", "claim": "forgejo-files", "snapshot": "instantané-fichiers-20261229190000"}
+    ]

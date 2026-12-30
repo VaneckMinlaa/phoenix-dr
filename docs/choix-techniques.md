@@ -74,6 +74,18 @@ Le chart officiel crée lui-même des secrets, qu'il aurait fallu sauvegarder. U
 
 Après une reprise, un dépôt illisible peut être abîmé, ou simplement plus récent que la sauvegarde des fichiers. Une première version les distinguait par leur date de création. Lors de cinq pertes d'affilée, elle prenait une ancienne perte pour une corruption et rejetait de bonnes sauvegardes. L'inventaire des dépôts, sauvegardé avec eux, donne la réponse exacte.
 
+### Kopia lit les fichiers sans passer par Velero
+
+Velero sauvegarde les fichiers avec Kopia, qui ajoute un manifeste à chaque fois. À partir de 16, Kopia les regroupe dès qu'un programme ouvre le dépôt en écriture. Or Velero l'ouvre toujours ainsi, même pour restaurer. Avec le compte de reprise, qui ne peut rien écrire, toutes les sauvegardes devenaient alors illisibles d'un coup, jusqu'à la sauvegarde suivante : une panne sur quinze environ tombait dans cet état.
+
+Donner le droit d'écrire au compte de reprise aurait réglé le problème, mais affaibli la protection. La reprise procède donc en trois temps :
+
+1. Velero restaure les volumes, vides ;
+2. une tâche Kopia, ouverte en lecture seule, les remplit, puis disparaît avec ses secrets ;
+3. Velero restaure les autres objets, et l'application démarre sur des fichiers complets.
+
+Ce chemin est le seul : chaque exercice l'éprouve.
+
 ## Mesure du RPO et du RTO
 
 Un témoin écrit un enregistrement numéroté toutes les 10 secondes et un fichier chaque minute. Le RPO est l'écart entre la panne et le dernier repère antérieur à celle-ci : les repères écrits après la reprise sont ignorés. Un trou dans la numérotation fait échouer les contrôles.

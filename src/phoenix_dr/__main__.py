@@ -5,7 +5,7 @@ import json
 import subprocess
 import sys
 
-from . import kube, recovery, runs, scenarios, secrets, selection, storage, verify, watch
+from . import kube, recovery, restore, runs, scenarios, secrets, selection, storage, verify, watch
 from .config import REPORTS, PhoenixError, parse_time, settings, utcnow
 
 
@@ -208,7 +208,14 @@ def parser() -> argparse.ArgumentParser:
     run_id, chosen = (["--run"], {"required": True}), (["--backup"], {"required": True})
     target = (["--cluster"], {"required": True})
     add("select", select, None, run_id, (["--at"], {}))
-    add("restore-files", lambda a: kube.restore_files(a.run, a.cluster, a.backup) or True, None, run_id, target, chosen)
+    add(
+        "restore-files",
+        lambda a: restore.restore_files(a.run, a.cluster, a.backup) or True,
+        None,
+        run_id,
+        target,
+        chosen,
+    )
     add("verify", lambda a: verify.verify_run(a.run, a.cluster, a.backup) or True, None, run_id, target, chosen)
     add("repair", lambda a: verify.repair_run(a.run, a.cluster) or True, None, run_id, target)
     add("reject", reject, None, run_id, chosen, (["--reason"], {"required": True}))
