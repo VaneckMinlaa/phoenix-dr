@@ -9,7 +9,8 @@ COMMANDS = [
     "drill --keep", "scenario effacement", "campaign --runs 2 --yes", "audit", "rewind --at 2027-03-01T10:00:00Z",
     "schedule start", "schedule check", "destroy --yes", "shell terraform version", "select --run r",
     "restore-files --run r --cluster c --backup b", "verify --run r --cluster c --backup b",
-    "reject --run r --backup b --reason x", "kubeconfig --cluster c", "seed --cluster c", "storage-access",
+    "reject --run r --backup b --reason x", "repair --run r --cluster c",
+    "kubeconfig --cluster c", "seed --cluster c", "storage-access",
 ]  # fmt: skip
 
 

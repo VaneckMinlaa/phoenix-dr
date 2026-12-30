@@ -70,6 +70,10 @@ Chaque base archive ses journaux sous un nom qui contient la date de sa créatio
 
 Le chart officiel crée lui-même des secrets, qu'il aurait fallu sauvegarder. Un [manifeste court](../ansible/roles/application/templates/forgejo.yml.j2) suffit et reste lisible.
 
+### Un inventaire des dépôts dans la sauvegarde
+
+Après une reprise, un dépôt illisible peut être abîmé, ou simplement plus récent que la sauvegarde des fichiers. Une première version les distinguait par leur date de création. Lors de cinq pertes d'affilée, elle prenait une ancienne perte pour une corruption et rejetait de bonnes sauvegardes. L'inventaire des dépôts, sauvegardé avec eux, donne la réponse exacte.
+
 ## Mesure du RPO et du RTO
 
 Un témoin écrit un enregistrement numéroté toutes les 10 secondes et un fichier chaque minute. Le RPO est l'écart entre la panne et le dernier repère antérieur à celle-ci : les repères écrits après la reprise sont ignorés. Un trou dans la numérotation fait échouer les contrôles.
@@ -79,7 +83,7 @@ Le chronomètre du RTO part de la panne et s'arrête après les contrôles, sur 
 ## Limites connues
 
 - Les deux clusters et le stockage local partagent la même machine. Le projet simule la perte du cluster, pas celle du matériel.
-- La base est plus récente que les fichiers, jusqu'à 30 minutes. Un dépôt créé dans cet intervalle existe en base sans contenu : le rapport le nomme. Une modification poussée dans un dépôt déjà sauvegardé peut aussi manquer, et n'est pas nommée.
+- La base est plus récente que les fichiers, jusqu'à 30 minutes. Un dépôt créé dans cet intervalle existe en base sans contenu : le rapport le nomme et la reprise le rouvre, vide, pour que son auteur le pousse à nouveau. Une modification poussée dans un dépôt déjà sauvegardé peut aussi manquer, et n'est pas nommée.
 - Le contrôle du témoin et des dépôts de référence ne prouve pas l'intégrité de chaque table de la base.
 - Lors d'un exercice, le cluster actif continue d'archiver ses journaux. Le RPO de la base y est donc optimiste.
 - Le backend KMS « static » de RustFS convient aux essais, pas à la production.

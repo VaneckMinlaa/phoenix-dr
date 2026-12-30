@@ -50,3 +50,10 @@ def test_an_error_during_a_check_is_a_failed_check():
 
     checks.attempt("Base", broken)
     assert checks.results == [{"name": "Base", "ok": False, "detail": "base injoignable"}]
+
+
+def test_damaged_repository_is_not_confused_with_one_created_too_late():
+    saved = {"alice/site.git", "alice/majuscule.git"}
+    damaged, orphans = verify.classify(["alice/site", "alice/Majuscule", "bachir/nouveau"], saved)
+    assert damaged == ["alice/site", "alice/Majuscule"]
+    assert orphans == ["bachir/nouveau"]

@@ -49,6 +49,12 @@ def check_witness_files(listing: str) -> tuple[list[tuple[int, dt.datetime]], li
     return records, problems
 
 
+def classify(unreadable: list[str], saved: set[str]) -> tuple[list[str], list[str]]:
+    """Sépare les dépôts abîmés (ils étaient dans la sauvegarde) de ceux créés trop tard pour y être."""
+    damaged = [name for name in unreadable if f"{name.lower()}.git" in saved]
+    return damaged, [name for name in unreadable if name not in damaged]
+
+
 def last_before(moments: list[dt.datetime], limit: dt.datetime) -> dt.datetime | None:
     """Dernier repère antérieur à la panne : ceux écrits après la reprise ne comptent pas."""
     return max((moment for moment in moments if moment <= limit), default=None)
@@ -70,8 +76,14 @@ class Checks:
         self.add(name, problems, detail)
 
 
-def verify(cluster: str, selection: dict, outage: dt.datetime, files_from: dt.datetime) -> dict:
+def verify(cluster: str, selection: dict, outage: dt.datetime) -> dict:
     api, checks, measures = Forgejo(cluster), Checks(), {}
+
+    def witness(script: str) -> str:
+        """Exécute un script de lecture à côté des fichiers de l'application."""
+        target = ["exec", "-n", settings()["app_namespace"], "deployment/forgejo", "-c", "temoin"]
+        return kube.kubectl(cluster, *target, "--", "bash", "-c", script).stdout
+
     kube.wait_until("réponse de Forgejo", api.healthy, 120)
     reference = latest_reference(selection, outage)
 
@@ -93,24 +105,27 @@ def verify(cluster: str, selection: dict, outage: dt.datetime, files_from: dt.da
         return problems, f"{len(reference['repositories'])} dépôts clonés, {files} empreintes identiques"
 
     def consistency():
-        """Dépôts connus de la base mais absents des fichiers, à cause du décalage entre les deux."""
-        rows = kube.sql(cluster, "SELECT owner_name || '/' || name, created_unix FROM repository ORDER BY id")
-        others = [(name, int(created)) for name, created in rows if name not in reference["repositories"]]
+        """Chaque dépôt présent dans la sauvegarde des fichiers doit être lisible."""
+        rows = [row[0] for row in kube.sql(cluster, "SELECT owner_name || '/' || name FROM repository ORDER BY id")]
+        saved = set(witness("cat /var/lib/gitea/temoin/depots.liste").split())
 
-        def inspect(item):
-            name, created = item
+        def unreadable(name):
             try:
                 clone(api, name)
-                return None
+                return False
             except PhoenixError:
-                return name, dt.datetime.fromtimestamp(created, dt.UTC) > files_from
+                return True
 
-        broken = [item for item in storage.parallel(inspect, others) if item]
-        expected = [name for name, recent in broken if recent]
-        if expected:
-            checks.warnings.append(f"Créés après la dernière sauvegarde des fichiers, sans contenu : {expected}")
-        problems = [f"{name} illisible alors qu'il était sauvegardé" for name, recent in broken if not recent]
-        return problems, f"{len(rows)} dépôts en base, {len(expected)} créés après la sauvegarde des fichiers"
+        others = [name for name in rows if name not in reference["repositories"]]
+        states = storage.parallel(unreadable, others)
+        damaged, orphans = classify([name for name, bad in zip(others, states, strict=True) if bad], saved)
+        measures["orphans"] = orphans
+        if orphans:
+            checks.warnings.append(
+                f"Dépôts sans contenu, créés après la sauvegarde des fichiers : {', '.join(orphans)}"
+            )
+        problems = [f"{name} illisible alors qu'il était sauvegardé" for name in damaged]
+        return problems, f"{len(rows)} dépôts en base, {len(orphans)} créés après la sauvegarde des fichiers"
 
     def witness_database():
         rows = kube.sql(cluster, "SELECT count(*), min(numero), max(numero) FROM temoin.enregistrements")
@@ -124,9 +139,7 @@ def verify(cluster: str, selection: dict, outage: dt.datetime, files_from: dt.da
             "cd /var/lib/gitea/temoin && for f in *.txt; do "
             '{ read -r a; read -r b; } <"$f"; printf "%s\\t%s\\t%s\\n" "$f" "$a" "$b"; done'
         )
-        namespace = settings()["app_namespace"]
-        command = ["exec", "-n", namespace, "deployment/forgejo", "-c", "temoin", "--", "bash", "-c", script]
-        records, problems = check_witness_files(kube.kubectl(cluster, *command).stdout)
+        records, problems = check_witness_files(witness(script))
         measures["last_file"] = last_before([moment for _, moment in records], outage)
         if measures["last_file"] is None:
             problems.append("aucun fichier témoin antérieur à la panne")
@@ -149,6 +162,7 @@ def verify(cluster: str, selection: dict, outage: dt.datetime, files_from: dt.da
     return {
         "checks": checks.results,
         "warnings": checks.warnings,
+        "orphans": measures.get("orphans", []),
         "ok": all(item["ok"] for item in checks.results),
         "restored_at": iso(utcnow()),
         "last_record": record and iso(record),
@@ -162,10 +176,23 @@ def verify(cluster: str, selection: dict, outage: dt.datetime, files_from: dt.da
 def verify_run(run_id: str, cluster: str, backup: str) -> None:
     runs.mark(run_id, "contrôles d'intégrité")
     meta, selection = runs.read(run_id, "meta"), runs.read(run_id, "selection")
-    used = next(item for item in selection["files"]["candidates"] if item["name"] == backup)
-    result = verify(cluster, selection, parse_time(meta["outage_at"]), parse_time(used["start_time"]))
+    result = verify(cluster, selection, parse_time(meta["outage_at"]))
     runs.write(run_id, "verify", result | {"files_backup": backup})
     runs.mark(run_id, "service rétabli" if result["ok"] else "contrôles en échec")
     if not result["ok"]:
         failed = [f"{item['name']} ({item['detail']})" for item in result["checks"] if not item["ok"]]
         raise PhoenixError("Contrôles en échec : " + " ; ".join(failed))
+
+
+def repair_run(run_id: str, cluster: str) -> None:
+    """Recrée vides les dépôts sans contenu, déjà nommés dans le rapport, pour que leurs auteurs les repoussent.
+
+    Sans cela, Forgejo refuserait l'envoi et la même perte serait signalée à chaque reprise suivante.
+    """
+    orphans = runs.read(run_id, "verify", {}).get("orphans", [])
+    if not orphans:
+        return
+    api = Forgejo(cluster)
+    api.call("POST", "/admin/cron/reinit_missing_repos")
+    for name in orphans:
+        kube.wait_until(f"dépôt {name} de nouveau utilisable", lambda name=name: clone(api, name) is not None, 60)

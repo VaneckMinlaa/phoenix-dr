@@ -45,6 +45,11 @@
         fail_msg: Aucune sauvegarde n'a donné une application intègre.
         success_msg: Application restaurée et vérifiée.
 
+    - name: Rouvrir les dépôts créés trop tard pour être sauvegardés
+      ansible.builtin.command: python -m phoenix_dr repair --run {{ run_id }} --cluster {{ cluster_name }}
+      changed_when: true
+      when: not drill
+
     - name: Rétablir les sauvegardes depuis le nouveau cluster
       ansible.builtin.include_role:
         name: backups

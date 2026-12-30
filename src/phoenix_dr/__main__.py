@@ -210,6 +210,7 @@ def parser() -> argparse.ArgumentParser:
     add("select", select, None, run_id, (["--at"], {}))
     add("restore-files", lambda a: kube.restore_files(a.run, a.cluster, a.backup) or True, None, run_id, target, chosen)
     add("verify", lambda a: verify.verify_run(a.run, a.cluster, a.backup) or True, None, run_id, target, chosen)
+    add("repair", lambda a: verify.repair_run(a.run, a.cluster) or True, None, run_id, target)
     add("reject", reject, None, run_id, chosen, (["--reason"], {"required": True}))
     add("kubeconfig", lambda a: kube.write_kubeconfig(a.cluster) or True, None, target)
     add("seed", seed, None, target)

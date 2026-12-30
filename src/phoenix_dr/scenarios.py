@@ -83,7 +83,7 @@ def lost_table(table: str = "issue") -> bool:
         selection = runs.read(run_id, "selection")
         from .verify import verify
 
-        result = verify(cluster, selection, moment, moment)
+        result = verify(cluster, selection, moment)
         failed = [item["name"] for item in result["checks"] if not item["ok"]]
         evidence.step("Contrôles d'intégrité de l'application", result["ok"], ", ".join(failed) or "tous réussis")
     finally:
