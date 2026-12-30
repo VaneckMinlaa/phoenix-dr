@@ -71,9 +71,10 @@ def campaign(count: int, max_wait: int) -> list[dict]:
     """Enchaîne des pertes totales : chaque cluster restauré devient le suivant à détruire (RC-06)."""
     results = []
     for number in range(1, count + 1):
-        pause = random.randint(20, max(20, max_wait))  # noqa: S311 : simple moment de panne aléatoire
+        pause = random.randint(70, max(70, max_wait))  # noqa: S311 : simple moment de panne aléatoire
         print(f"\n=== Perte totale {number} sur {count}, dans {pause} s ===", flush=True)
         # Un dépôt créé après la dernière sauvegarde des fichiers rend visible l'écart avec la base.
+        # L'attente dépasse une minute : le journal qui contient sa création est alors archivé.
         forgejo.add_activity(kube.active_cluster())
         time.sleep(pause)
         disaster(None)

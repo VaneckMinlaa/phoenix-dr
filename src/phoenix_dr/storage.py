@@ -2,6 +2,7 @@
 
 import concurrent.futures
 import datetime as dt
+import functools
 import json
 import tempfile
 
@@ -19,6 +20,7 @@ from .config import PhoenixError, settings
 WORKERS = 16
 
 
+@functools.cache
 def ca_bundle() -> str | bool:
     """Chemin de l'autorité privée ; True (autorités publiques) pour AWS."""
     if not settings()["s3_endpoint"]:
