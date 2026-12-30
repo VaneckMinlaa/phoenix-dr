@@ -1,0 +1,107 @@
+{% macro object_store(name, role, bucket, prefix) %}
+---
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: {{ name }}
+  namespace: {{ db_namespace }}
+spec:
+{% if role == 'writer' %}
+  retentionPolicy: {{ database_retention }}
+{% endif %}
+  configuration:
+    destinationPath: s3://{{ bucket }}/{{ prefix }}postgres/
+{% if s3_endpoint %}
+    endpointURL: {{ s3_endpoint }}
+    endpointCA:
+      name: s3-{{ role }}
+      key: ca.crt
+{% endif %}
+    s3Credentials:
+      accessKeyId:
+        name: s3-{{ role }}
+        key: ACCESS_KEY_ID
+      secretAccessKey:
+        name: s3-{{ role }}
+        key: ACCESS_SECRET_KEY
+    wal:
+      compression: gzip
+      encryption: AES256
+      maxParallel: 4
+    data:
+      compression: gzip
+      encryption: AES256
+      immediateCheckpoint: true
+  instanceSidecarConfiguration:
+    env:
+      - name: AWS_DEFAULT_REGION
+        value: {{ s3_region }}
+{% endmacro %}
+{% if not drill %}
+{{ object_store('archives', 'writer', backup_bucket, '') }}
+{% endif %}
+{% if database_mode == 'recovery' %}
+{{ object_store('source', 'reader', selection.bucket, selection.prefix) }}
+{% endif %}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ database_name | default(db_cluster) }}
+  namespace: {{ db_namespace }}
+spec:
+  instances: 1
+  imageName: {{ postgres_image }}
+  storage:
+    storageClass: phoenix-local
+    size: {{ db_volume_size }}
+  postgresql:
+    parameters:
+      archive_timeout: {{ wal_archive_timeout }}
+      max_connections: "100"
+      shared_buffers: 128MB
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 1Gi }
+{% if not drill %}
+  # Chaque cluster archive sous un nom neuf : il n'écrase jamais les archives du précédent.
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: archives
+        serverName: {{ db_cluster }}-{{ run_id }}
+{% endif %}
+  bootstrap:
+{% if database_mode == 'recovery' %}
+    recovery:
+      source: origine
+      database: forgejo
+      owner: forgejo
+      secret:
+        name: forgejo-db-owner
+      recoveryTarget:
+        backupID: {{ selection.database.chosen.backup_id }}
+{% if recovery_target_time | default('') %}
+        targetTime: "{{ recovery_target_time }}"
+{% else %}
+        targetTLI: latest
+{% endif %}
+  externalClusters:
+    - name: origine
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters:
+          barmanObjectName: source
+          serverName: {{ selection.database.chosen.server }}
+{% else %}
+    initdb:
+      database: forgejo
+      owner: forgejo
+      secret:
+        name: forgejo-db-owner
+      postInitApplicationSQL:
+        - CREATE SCHEMA temoin AUTHORIZATION forgejo
+        - CREATE TABLE temoin.enregistrements (numero bigint PRIMARY KEY, ecrit_le timestamptz NOT NULL)
+        - ALTER TABLE temoin.enregistrements OWNER TO forgejo
+{% endif %}

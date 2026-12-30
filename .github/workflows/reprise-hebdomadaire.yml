@@ -1,0 +1,38 @@
+name: Reprise hebdomadaire
+
+# Installe tout sur une machine neuve, détruit le cluster, puis le reconstruit.
+# GitHub envoie un e-mail en cas d'échec si les notifications d'Actions sont actives.
+# L'absence de test, elle, est surveillée localement par « phoenix schedule ».
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: reprise
+
+jobs:
+  reprise:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Préparer les coffres et le stockage
+        run: ./phoenix init && ./phoenix storage
+      - name: Installer l'application et ses sauvegardes
+        run: ./phoenix install
+      - name: Perdre le cluster, puis reprendre
+        run: ./phoenix scenario perte-totale --yes
+      - name: Publier le rapport dans le résumé
+        if: always()
+        run: cat reports/20*.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: rapport-de-reprise
+          path: reports/
+          if-no-files-found: ignore

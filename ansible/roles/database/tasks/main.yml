@@ -1,0 +1,10 @@
+---
+- name: Déclarer la base
+  ansible.builtin.include_tasks: "{{ roles_dir }}/platform/tasks/apply.yml"
+  vars:
+    manifest: database/templates/database.yml.j2
+    apply_retries: 30 # le webhook de l'opérateur met quelques secondes à répondre
+
+- name: Attendre la base
+  ansible.builtin.include_tasks: wait.yml
+  when: database_wait | default(true)

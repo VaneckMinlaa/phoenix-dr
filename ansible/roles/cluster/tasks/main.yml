@@ -1,0 +1,38 @@
+---
+- name: Chercher le cluster
+  ansible.builtin.command: k3d cluster list --output json
+  register: cluster_list
+  changed_when: false
+
+- name: Créer le cluster
+  ansible.builtin.command: >-
+    k3d cluster create {{ cluster_name }}
+    --image {{ k3s_image }} --servers 1 --agents 0 --no-lb
+    --network {{ docker_network }}
+    --k3s-arg --tls-san=k3d-{{ cluster_name }}-server-0@server:0
+    --k3s-arg --disable=traefik,servicelb,metrics-server@server:0
+    --k3s-arg --secrets-encryption@server:0
+    {{ '' if drill else '--port 127.0.0.1:' ~ app_host_port ~ ':' ~ app_node_port ~ '@server:0:direct' }}
+    --kubeconfig-update-default=false --kubeconfig-switch-context=false
+    --wait --timeout 180s
+  environment:
+    K3D_FIX_MOUNTS: "1" # propagation des montages exigée par le node-agent de Velero
+  when: cluster_name not in (cluster_list.stdout | from_json | map(attribute='name'))
+  changed_when: true
+
+- name: Écrire l'accès au cluster
+  ansible.builtin.command: python -m phoenix_dr kubeconfig --cluster {{ cluster_name }}
+  changed_when: false
+
+- name: Attendre le nœud
+  ansible.builtin.command: kubectl wait node --all --for=condition=Ready --timeout=90s
+  changed_when: false
+  register: cluster_node
+  until: cluster_node.rc == 0
+  retries: 30
+  delay: 1
+
+- name: Créer la classe de stockage compatible avec Velero
+  ansible.builtin.include_tasks: "{{ roles_dir }}/platform/tasks/apply.yml"
+  vars:
+    manifest: cluster/templates/storageclass.yml.j2

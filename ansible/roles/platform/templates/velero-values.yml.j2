@@ -1,0 +1,38 @@
+# Le stockage est d'abord ouvert en lecture seule ; le rôle « backups » l'ouvre en écriture.
+image:
+  tag: {{ velero_image_tag }}
+initContainers:
+  - name: velero-plugin-for-aws
+    image: {{ velero_aws_plugin_image }}
+    volumeMounts:
+      - mountPath: /target
+        name: plugins
+upgradeCRDs: false
+snapshotsEnabled: false
+deployNodeAgent: true
+credentials:
+  useSecret: false
+configuration:
+  uploaderType: kopia
+  defaultVolumesToFsBackup: true
+  backupSyncPeriod: 30s
+  fsBackupTimeout: 20m
+  backupStorageLocation:
+    - name: default
+      default: true
+      provider: aws
+      accessMode: ReadOnly
+      bucket: {{ selection.bucket | default(backup_bucket) }}
+      prefix: {{ backup_prefix }}velero
+      credential:
+        name: s3-reader
+        key: cloud
+{% if s3_endpoint %}
+      caCert: {{ s3_ca_cert | b64encode }}
+{% endif %}
+      config:
+        region: {{ s3_region }}
+{% if s3_endpoint %}
+        s3ForcePathStyle: "true"
+        s3Url: {{ s3_endpoint }}
+{% endif %}

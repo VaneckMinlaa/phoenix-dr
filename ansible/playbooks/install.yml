@@ -1,0 +1,22 @@
+---
+- name: Installer le cluster principal, l'application et les sauvegardes
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - "{{ secrets_dir }}/recovery.yml"
+  roles:
+    - cluster
+    - platform
+    - role: database
+      vars:
+        database_mode: new
+    - application
+  tasks:
+    - name: Créer les données de test et leur référence
+      ansible.builtin.command: python -m phoenix_dr seed --cluster {{ cluster_name }}
+      changed_when: true
+
+    - name: Mettre en service les sauvegardes
+      ansible.builtin.include_role:
+        name: backups

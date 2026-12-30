@@ -1,0 +1,30 @@
+---
+apiVersion: velero.io/v1
+kind: Schedule
+metadata:
+  name: fichiers
+  namespace: velero
+spec:
+  schedule: "{{ files_schedule }}"
+  skipImmediately: true
+  template:
+    includedNamespaces: [{{ app_namespace }}]
+    # Les secrets viennent toujours du coffre, jamais d'une sauvegarde.
+    excludedResources: [secrets, events, events.events.k8s.io]
+    defaultVolumesToFsBackup: true
+    snapshotVolumes: false
+    ttl: {{ files_ttl }}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: base-complete
+  namespace: {{ db_namespace }}
+spec:
+  schedule: "{{ database_schedule }}"
+  backupOwnerReference: self
+  cluster:
+    name: {{ db_cluster }}
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io

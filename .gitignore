@@ -1,0 +1,24 @@
+# Secrets : le coffre reste hors du dépôt, même chiffré
+secrets/
+.vault-pass
+*.pem
+*.key
+
+# État d'exécution et rapports locaux (les preuves retenues vont dans docs/preuves)
+state/
+reports/
+config/local.yml
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+terraform.tfvars
+
+# Python et outils
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.ansible/

@@ -1,0 +1,60 @@
+---
+# La condition est ici et non sur la boucle : Ansible évalue celle d'une boucle d'inclusion
+# pour tous les tours avant le premier, donc avant de savoir si une restauration a réussi.
+- name: Essayer une sauvegarde des fichiers
+  when: not (files_restore_done | default(false))
+  block:
+    - name: Repartir d'un espace de noms vide après un échec
+      when: files_restore_retry | default(false)
+      block:
+        - name: Supprimer la restauration précédente
+          ansible.builtin.command: kubectl delete namespace {{ app_namespace }} --timeout=180s
+          changed_when: true
+
+        - name: Recréer l'espace de noms
+          ansible.builtin.include_tasks: "{{ roles_dir }}/platform/tasks/apply.yml"
+          vars:
+            manifest: platform/templates/namespaces.yml.j2
+
+        - name: Recréer ses secrets depuis le coffre
+          ansible.builtin.include_tasks: "{{ roles_dir }}/platform/tasks/apply.yml"
+          vars:
+            manifest: platform/templates/secrets.yml.j2
+            apply_secret: true
+
+    - name: Restaurer les objets Kubernetes et les fichiers
+      ansible.builtin.command: >-
+        python -m phoenix_dr restore-files --run {{ run_id }} --cluster {{ cluster_name }} --backup {{ candidate.name }}
+      changed_when: true
+
+    - name: Attendre la base restaurée
+      ansible.builtin.include_tasks: "{{ roles_dir }}/database/tasks/wait.yml"
+
+    - name: Attendre Forgejo
+      ansible.builtin.command: kubectl -n {{ app_namespace }} rollout status deployment/forgejo --timeout=300s
+      changed_when: false
+
+    - name: Contrôler l'intégrité et arrêter le chronomètre
+      ansible.builtin.command: >-
+        python -m phoenix_dr verify --run {{ run_id }} --cluster {{ cluster_name }} --backup {{ candidate.name }}
+      changed_when: false
+
+    - name: Retenir cette sauvegarde
+      ansible.builtin.set_fact:
+        files_restore_done: true
+  rescue:
+    - name: Consigner la sauvegarde écartée
+      ansible.builtin.command:
+        argv:
+          - python
+          - -m
+          - phoenix_dr
+          - reject
+          - --run={{ run_id }}
+          - --backup={{ candidate.name }}
+          - --reason={{ (ansible_failed_result.stderr | default(ansible_failed_result.msg, true) | default('échec', true))[:600] }}
+      changed_when: true
+
+    - name: Passer à la sauvegarde précédente
+      ansible.builtin.set_fact:
+        files_restore_retry: true

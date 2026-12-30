@@ -1,0 +1,14 @@
+---
+# Restaure la base à un instant précis, dans un second cluster PostgreSQL placé à côté du premier.
+- name: Restaurer la base à un instant choisi
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - "{{ secrets_dir }}/recovery.yml"
+  vars:
+    selection: "{{ lookup('ansible.builtin.file', run_dir + '/selection.json') | from_json }}"
+  roles:
+    - role: database
+      vars:
+        database_mode: recovery

@@ -1,0 +1,12 @@
+---
+# Applique un modèle Kubernetes. Les secrets passent par l'entrée standard, jamais par un fichier.
+- name: Appliquer {{ manifest | basename }}
+  ansible.builtin.command:
+    cmd: kubectl apply -f -
+    stdin: "{{ lookup('ansible.builtin.template', roles_dir + '/' + manifest) }}"
+  register: platform_apply
+  changed_when: "'created' in platform_apply.stdout or 'configured' in platform_apply.stdout"
+  until: platform_apply.rc == 0
+  retries: "{{ apply_retries | default(0) }}"
+  delay: 2
+  no_log: "{{ apply_secret | default(false) }}"

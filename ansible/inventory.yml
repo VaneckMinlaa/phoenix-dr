@@ -1,0 +1,6 @@
+---
+# Tout s'exécute depuis la boîte à outils : aucune autre machine n'est pilotée.
+all:
+  hosts:
+    localhost:
+      ansible_connection: local

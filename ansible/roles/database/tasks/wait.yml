@@ -1,0 +1,5 @@
+---
+- name: Attendre que la base soit prête
+  ansible.builtin.command: >-
+    kubectl -n {{ db_namespace }} wait cluster/{{ database_name | default(db_cluster) }} --for=condition=Ready --timeout=600s
+  changed_when: false

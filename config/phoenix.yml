@@ -1,0 +1,51 @@
+# Réglages de phoenix-dr. Pour les adapter sans modifier ce fichier,
+# surcharger les clés voulues dans config/local.yml (ignoré par Git).
+
+# Stockage : « local » (RustFS, hors des clusters) ou « aws » (Amazon S3).
+storage_backend: local
+s3_region: eu-west-3
+s3_endpoint: https://s3.phoenix.test:9000 # vide pour AWS
+backup_bucket: phoenix-dr-sauvegardes
+sandbox_bucket: phoenix-dr-essais # copies de test, sans verrouillage
+backup_prefix: "" # utilisé par le sinistre 4 pour viser une copie
+
+# Protection des sauvegardes
+lock_mode: GOVERNANCE
+lock_days: 1
+noncurrent_days: 7 # délai pour réagir après une tentative d'effacement
+
+# Politique de sauvegarde
+wal_archive_timeout: 60s
+database_retention: 7d
+database_schedule: "0 0 2 * * *" # chaque jour à 2 h (format à six champs)
+files_schedule: "*/30 * * * *"
+files_ttl: 48h0m0s
+
+# Clusters
+docker_network: phoenix-net
+primary_cluster: phoenix-principal
+recovery_cluster: phoenix-secours
+drill_cluster: phoenix-exercice
+app_host_port: 8880
+app_node_port: 30080
+
+# Application
+app_namespace: forgejo
+db_namespace: forgejo-db
+db_cluster: forgejo-db
+files_volume_size: 2Gi
+db_volume_size: 2Gi
+
+# Cibles du cahier des charges, en secondes
+target_rto: 1800
+target_rpo_database: 300
+target_rpo_files: 3600
+
+# Test planifié et alertes
+drill_every_days: 7
+drill_max_age_days: 8
+alert_from: phoenix-dr@localhost
+alert_to: "" # adresse du responsable, à définir dans config/local.yml
+smtp_host: ""
+smtp_port: 587
+smtp_starttls: true
